@@ -1,0 +1,182 @@
+from flask import Flask, render_template_string, request, redirect, session
+
+app = Flask(__name__)
+app.secret_key = 'super_secret_key_for_ecommerce'
+
+# Products Data
+PRODUCTS = [
+    {"id": 1, "name": "Wireless Headphones", "price": 2500, "image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300"},
+    {"id": 2, "name": "Smart Watch", "price": 4000, "image": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=300"},
+    {"id": 3, "name": "Gaming Mouse", "price": 1500, "image": "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=300"}
+]
+
+HTML_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Apna Mobile Store</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background-color: #f4f4f4; }
+        header { background: #333; color: white; padding: 15px; text-align: center; border-radius: 5px; }
+        .container { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin-top: 20px; }
+        .product-card { background: white; border: 1px solid #ddd; padding: 15px; border-radius: 8px; width: 250px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .product-card img { max-width: 100%; height: 150px; object-fit: cover; border-radius: 5px; }
+        .price { color: green; font-weight: bold; font-size: 1.2em; margin: 10px 0; }
+        .btn { background: #ff9900; color: white; border: none; padding: 10px 15px; cursor: pointer; border-radius: 5px; width: 100%; font-size: 100%; margin-top: 5px;}
+        .btn:hover { background: #e68a00; }
+        .cart-section, .order-success { background: white; padding: 20px; margin-top: 30px; border-radius: 8px; border: 1px solid #ddd; }
+        .cart-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+        .total { font-weight: bold; text-align: right; margin-top: 10px; font-size: 1.2em; color: #333; }
+        .checkout-form input { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Welcome to My E-Commerce Store 🛒</h1>
+    <p>Created directly on Pydroid 3!</p>
+</header>
+
+{% if success_msg %}
+<div class="order-success" style="border-left: 5px solid green;">
+    <h2 style="color: green;">🎉 Order Placed Successfully!</h2>
+    <p>{{ success_msg }}</p>
+    <p>Hum aapse jald hi raabta karenge.</p>
+    <a href="/"><button class="btn" style="background: #333; width: auto;">Continue Shopping</button></a>
+</div>
+{% endif %}
+
+<div class="container">
+    {% for product in products %}
+    <div class="product-card">
+        <img src="{{ product.image }}" alt="{{ product.name }}">
+        <h3>{{ product.name }}</h3>
+        <p class="price">Rs. {{ product.price }}</p>
+        <form action="/add-to-cart" method="POST">
+            <input type="hidden" name="product_id" value="{{ product.id }}">
+            <button type="submit" class="btn">Add to Cart</button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="cart-section">
+    <h2>Your Shopping Cart</h2>
+    {% if cart_items %}
+        {% for item in cart_items %}
+        <div class="cart-item">
+            <span>{{ item.name }} (x{{ item.quantity }})</span>
+            <span>Rs. {{ item.price * item.quantity }}</span>
+        </div>
+        {% endfor %}
+        <p class="total">Total: Rs. {{ total_price }}</p>
+        
+        <form action="/clear-cart" method="POST" style="margin-bottom: 20px;">
+            <button type="submit" class="btn" style="background:#cc0000; width: auto;">Clear Cart</button>
+        </form>
+
+        <hr>
+        
+        <h3>Enter Shipping Details to Place Order</h3>
+        <form action="/checkout" method="POST" class="checkout-form">
+            <input type="text" name="name" placeholder="Your Name" required>
+            <input type="text" name="phone" placeholder="Phone Number" required>
+            <input type="text" name="address" placeholder="Delivery Address" required>
+            <button type="submit" class="btn" style="background: #28a745; font-size: 1.1em;">Place Order (Cash on Delivery)</button>
+        </form>
+    {% else %}
+        <p>Your cart is empty. Start shopping!</p>
+    {% endif %}
+</div>
+
+</body>
+</html>
+"""
+
+@app.route('/')
+def home():
+    if 'cart' not in session:
+        session['cart'] = {}
+
+    cart = session['cart']
+    cart_items = []
+    total_price = 0
+
+    for p_id, qty in cart.items():
+        product = next((p for p in PRODUCTS if p['id'] == int(p_id)), None)
+        if product:
+            item_total = product['price'] * qty
+            total_price += item_total
+            cart_items.append({
+                'name': product['name'],
+                'price': product['price'],
+                'quantity': qty
+            })
+
+    # Terminal par confirmation check karne k liye
+    print(f"Current Cart State: {cart}")
+
+    success_msg = session.pop('success_msg', None)
+
+    return render_template_string(
+        HTML_TEMPLATE, 
+        products=PRODUCTS, 
+        cart_items=cart_items, 
+        total_price=total_price,
+        success_msg=success_msg
+    )
+
+@app.route('/add-to-cart', methods=['POST'])
+def add_to_cart():
+    product_id = request.form.get('product_id')
+    if 'cart' not in session:
+        session['cart'] = {}
+        
+    cart = session['cart']
+    if product_id in cart:
+        cart[product_id] += 1
+    else:
+        cart[product_id] = 1
+        
+    session['cart'] = cart
+    return redirect('/')
+
+@app.route('/clear-cart', methods=['POST'])
+def clear_cart():
+    session.pop('cart', None)
+    return redirect('/')
+
+@app.route('/checkout', methods=['POST'])
+def checkout():
+    name = request.form.get('name')
+    phone = request.form.get('phone')
+    address = request.form.get('address')
+    
+    # Yahan order successfully receive ho gya
+    # Pydroid k terminal mein yeh details print hongi
+    print("\n" + "="*30)
+    print(f"🔥 NEW ORDER RECEIVED! 🔥")
+    print(f"Customer Name: {name}")
+    print(f"Phone: {phone}")
+    print(f"Address: {address}")
+    print("="*30 + "\n")
+    
+    # Order confirm hone k baad cart khali kar dain
+    session.pop('cart', None)
+    
+    # Success message browser pe show karne k liye
+    session['success_msg'] = f"Thank you {name}! Aap ka order receive ho gaya hai."
+    return redirect('/')
+
+if __name__ == '__main__':
+    import webbrowser
+    import time
+    import threading
+
+    def open_browser():
+        time.sleep(0.7)
+        webbrowser.open('http://127.0.0.1:5000')
+        
+    threading.Thread(target=open_browser).start()
+    app.run(port=5000, debug=True, threaded=True)
